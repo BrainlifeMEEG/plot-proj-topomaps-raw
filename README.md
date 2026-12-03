@@ -16,7 +16,7 @@
 
 > **Plot the SSP projectors stored in a continuous MEG/EEG raw file as scalp topomaps.**
 
-The app reads a continuous MEG/EEG `.fif` file with `mne.io.read_raw_fif` and plots the SSP (Signal Space Projection) projectors held in its measurement info with [`mne.io.Raw.plot_projs_topomap`](https://mne.tools/stable/generated/mne.io.Raw.html#mne.io.Raw.plot_projs_topomap), one topomap per projector and channel type. Use it as a quality-control step to inspect the spatial pattern of each projector (e.g. ECG/EOG SSP vectors computed earlier in a pipeline) before deciding whether to apply them. The raw file must contain at least one projector. The data are not modified and no data file is written: the figure is saved to `out_figs/projs_topomap.png` and added to `product.json`.
+The app reads a continuous MEG/EEG `.fif` file with `mne.io.read_raw_fif` and plots the SSP (Signal Space Projection) projectors held in its measurement info with [`mne.viz.plot_projs_topomap`](https://mne.tools/stable/generated/mne.viz.plot_projs_topomap.html), one topomap per projector and channel type. Use it as a quality-control step to inspect the spatial pattern of each projector (e.g. ECG/EOG SSP vectors computed earlier in a pipeline) before deciding whether to apply them. The raw file must contain at least one projector. The data are not modified and no data file is written: the figure is saved to `out_figs/projs_topomap.png` and added to `product.json`.
 
 | | |
 |---|---|
@@ -43,7 +43,7 @@ The app reads a continuous MEG/EEG `.fif` file with `mne.io.read_raw_fif` and pl
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `ch_type` | string | `None` | Channel type to plot (`mag`, `grad`, `planar1`, `planar2` or `eeg`). Blank plots all channel types present; see Technical Details for a limitation of non-blank values. |
+| `ch_type` | string | `None` | Channel type whose projectors are plotted: `mag`, `grad` or `eeg`. Blank plots the projectors of all channel types present. Any other value stops the App with an error message in `product.json`. |
 | `sensors` | boolean | `required` | Draw sensor markers (`true`: black circles). Must not be blank. |
 | `show_names` | boolean | `None` | Show channel names next to the markers. Blank: no names. |
 | `contours` | number | `required` | Number of contour lines (`0`: none). Must not be blank. |
@@ -123,12 +123,12 @@ Requires Singularity/Apptainer (the container image is `brainlifemeeg/mne:1.12.1
 
 ## Configuration Parameters
 
-`main.py` reads every key below with `config[...]`, so each key must be present in `config.json`. `load_config()` turns a blank value (`""`) into `None`, which is passed to `Raw.plot_projs_topomap` unchanged. For the keys whose default is `None` this selects MNE's behaviour described in the table; for the keys marked `required` a blank value makes MNE raise an error, so they must be given a value. `mne` is the only key checked up front (`require_config_keys`); a missing `mne` produces an error entry in `product.json` and a clean exit.
+`main.py` reads every key below with `config[...]`, so each key must be present in `config.json`. `load_config()` turns a blank value (`""`) into `None`, which is passed to `mne.viz.plot_projs_topomap` unchanged (except `ch_type`, see below). For the keys whose default is `None` this selects MNE's behaviour described in the table; for the keys marked `required` a blank value makes MNE raise an error, so they must be given a value. `mne` is the only key checked up front (`require_config_keys`); a missing `mne` produces an error entry in `product.json` and a clean exit.
 
 | key | type | default | description |
 |---|---|---|---|
 | `mne` | string | `required` | Path to the continuous MEG/EEG raw `.fif` file (input, `neuro/meeg/mne/raw`). |
-| `ch_type` | string | `None` | Channel type to plot: `mag`, `grad` (gradiometers are collected in pairs and the RMS of each pair is plotted), `planar1`, `planar2` or `eeg`. Blank plots all channel types present; see [Technical Details](#technical-details) for a limitation of non-blank values. |
+| `ch_type` | string | `None` | Channel type whose projectors are plotted: `mag`, `grad` (gradiometers are collected in pairs and the RMS of each pair is plotted) or `eeg`. Blank plots the projectors of all channel types present. Any other value stops the App with an error message in `product.json`; so does a value for which the data hold no projector. |
 | `sensors` | boolean | `required` | Add markers for the sensor locations; `true` draws black circles. Must not be blank. |
 | `show_names` | boolean | `None` | Show channel names next to each sensor marker. Blank: names are not shown. |
 | `contours` | number | `required` | Number of contour lines to draw; `0` draws none. Must not be blank. |
@@ -150,7 +150,7 @@ Requires Singularity/Apptainer (the container image is `brainlifemeeg/mne:1.12.1
 
 - The figure is created with `show=False` and saved with `fig.savefig` to `out_figs/projs_topomap.png`; `product.json` holds an info message and the same image.
 - Values are handed to MNE exactly as they appear in `config.json`. Use JSON booleans (`true`/`false`) for `sensors`, `show_names` and `colorbar`: for instance the string `"true"` for `sensors` is read by MNE as a Matplotlib marker format and rejected.
-- `ch_type`: with MNE 1.12.1 (the version in the container image) a non-blank value makes `Raw.plot_projs_topomap` fail with "Nothing to plot (no projectors for channel type ...)", because MNE compares each projector's channel type to a list instead of to the requested string (reproduced with synthetic EEG data). Leave `ch_type` blank until MNE is fixed; all channel types present are then plotted.
+- `ch_type`: `Raw.plot_projs_topomap(ch_type=...)` of MNE 1.12.1 (the version in the container image) drops every projector when a channel type is given ("Nothing to plot"), because it compares each projector's channel type to a list instead of to the requested string. The App therefore keeps the projectors whose channels all have the requested type and plots them with `mne.viz.plot_projs_topomap`, the function that method wraps. Projectors that mix channel types are not plotted when `ch_type` is set. The planar-gradiometer types `planar1` and `planar2` are not offered: projectors are matched on the channel type `grad`.
 - `config.json` files may also contain the keys `axes` and `show`; `main.py` does not read them (the figure always gets a fresh set of axes and `show=False`).
 - The brainlife.io registration of this App (DOI `10.25663/brainlife.app.740`, "Plot all projectors") currently points at the upstream repository [`dnacombo/app-plot_proj_topomaps-raw`](https://github.com/dnacombo/app-plot_proj_topomaps-raw) (branch `master`), not at this repository, and its `config` does not expose `cnorm`, `image_interp` and `size`, which this repository's `main.py` reads. It declares one input and no outputs. Until the registration points at this repository and branch, those three parameters can only be set by editing `config.json` locally.
 
